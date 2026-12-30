@@ -1,0 +1,3 @@
+-r requirements-pilot.txt
+rabbitizer==1.16.2
+tiktoken==0.14.0
