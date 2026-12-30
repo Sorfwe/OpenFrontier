@@ -132,6 +132,8 @@ def measure(index, item, args, enc):
                 raw=elf.get_section_by_name(".text").data()
                 built=bool(raw)
                 exact=code==raw and not elf.get_section_by_name(".rel.text") and not elf.get_section_by_name(".rela.text")
+    if enc is None:  # Behavior-only checks need no tokenizer or vocabulary download.
+        return dict(strict=int(built and not marks), equal=int(exact))
     return dict(id=index,group=cat,source=source,address=hex(addr),name=name,size=len(code),
                 draft=int(ok),marks="|".join(marks),object_ok=int(built),strict=int(built and not marks),
                 equal=int(exact),asm_tokens=len(enc.encode_ordinary(asm)),c_tokens=len(enc.encode_ordinary(c)),
