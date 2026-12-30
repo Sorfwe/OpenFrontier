@@ -10,6 +10,7 @@ We compared the boot ELF and 53 SNR2 modules against public metadata from [Size 
 
 Our 100-candidate trial produced 98 m2c drafts and 50 compiled objects. None reproduced the exact original code with the tested Clang configuration. Four selected routines passed limited behavior tests, two with an adaptation for the PS2 multiply instruction. These numbers are not a game completion percentage.
 
+- [Follow-up: three memory card routines and 66,850 behavior checks](docs/memcard.md)
 - [Evidence for candidate matches](results/matches.csv)
 - [Per-candidate experiment results](results/hundred.csv)
 - [Pinned reference revisions](sources.json)

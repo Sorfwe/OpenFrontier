@@ -13,8 +13,10 @@ BASE, DONE = 0x800000, 0x810000
 IDS = (1, 47, 81, 91)
 
 
-def machine(body, ee):
+def machine(body, ee, cpu_model=None):
     vm = Uc(UC_ARCH_MIPS, UC_MODE_MIPS64)
+    if cpu_model is not None:
+        vm.ctl_set_cpu_model(cpu_model)
     code = bytearray(body)
     copy_lo = {}
     if ee:
