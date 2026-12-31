@@ -36,3 +36,7 @@ SLES_*
 .venv/
 work/
 baserom/
+
+*.p2s
+*.p2s.backup
+*.p2m2

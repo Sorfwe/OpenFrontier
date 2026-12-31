@@ -34,13 +34,13 @@ def cases(name):
         raise ValueError(name)
 
 
-def main():
+def run_exports(exports, first, vectors):
     parser = argparse.ArgumentParser(description=__doc__)
     for key in ("root", "m2c", "zig"):
         parser.add_argument(key, type=lambda s: Path(s).resolve(strict=True))
     args = parser.parse_args()
     names, start, text = boot(args.root / TARGET)
-    for index, (name, addr, size) in enumerate(EXPORTS, 101):
+    for index, (name, addr, size) in enumerate(exports, first):
         if names.get(name) != addr:
             raise ValueError(f"wrong build: {name}")
         body = text[addr-start:addr-start+size]
@@ -56,15 +56,19 @@ def main():
                 raise ValueError("unresolved relocations")
             compiled = obj.get_section_by_name(".text").data()
         runs = [machine(code, False, UC_CPU_MIPS64_5KC)[0] for code in (body, compiled)]
-        for count, (arg, memory, expected, writes) in enumerate(cases(name), 1):
+        for count, (args4, memory, expected, writes) in enumerate(vectors(name), 1):
             # PS2 integer arguments are sign-extended to the register width.
-            reg = arg if arg < 2**31 else arg - 2**32
+            a, b, c, d = (x if x < 2**31 else x - 2**32 for x in args4)
             for label, run in zip(("original", "compiled"), runs):
-                result, stores = run(reg, 0, memory)
+                result, stores = run(a, b, memory, c, d)
                 if stores != writes or (expected is not None and result != expected):
                     raise ValueError((name, count, label, result, stores))
         print(name, size, len(compiled), "equal", row["equal"], "cases", count)
 
 
 if __name__ == "__main__":
-    main()
+    def vectors(name):
+        for arg, memory, expected, writes in cases(name):
+            yield (arg, 0, 0, 0), memory, expected, writes
+
+    run_exports(EXPORTS, 101, vectors)
