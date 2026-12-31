@@ -23,7 +23,7 @@ def linked_source(bundle):
     names=V[1:]+F+upper
     variables=re.compile(r'\b('+'|'.join(names)+r')\b')
     header=HEADER.split('__attribute__((import_module("env"))) extern Word invoke')[0]
-    source=[header, 'extern void observe(Word);','extern void result(Word,Word);',
+    source=[header, 'extern void observe(Word);','extern void result(Word,Word);','extern void cacheEvent(Word,Word);',
             'typedef struct { Word '+','.join(V[1:]+upper)+'; float '+','.join(F)+'; } Context;']
     if EXTENDED:source[-1]=source[-1].replace('} Context;', 'unsigned long long wide[32]; } Context;')
     for key in used:
@@ -58,6 +58,7 @@ def linked_source(bundle):
         source.append(f'''__attribute__((export_name("unit{idx}")))
 void entry{idx}(Word a,Word b,Word c,Word d,Word e,Word f,Word g,Word h,float x,float y,float z,float w) {{
     Context t={{.frame=0x3f08000u,.a=a,.b=b,.c=c,.d=d,.arg4=e,.arg5=f,.arg6=g,.arg7=h,.x=x,.y=y,.z=z,.w=w}};
+    {''.join(f't.upper{reg}=(Word)((Int)t.{V[reg]}>>31);' for reg in range(4,12))}
     sub{nodes[key][0]}(&t);
     result(t.value,bits(t.answer));
 }}''')

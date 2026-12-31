@@ -24,6 +24,9 @@ class BlockIntegration(unittest.TestCase):
         from block_graph import closure
         g={0:{1:2},2:{},3:{0:4},4:{0:3},5:{9:6},7:{2:0,5:3}}
         self.assertEqual(closure(g),{0,2})
+        self.assertEqual(closure(g,recursive=True),{0,2,3,4,7})
+        g[3][1]=6
+        self.assertEqual(closure(g,recursive=True),{0,2})
 
     def test_nested_real_argument_and_return(self):
         from block_run import prepare

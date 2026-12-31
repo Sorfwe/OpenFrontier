@@ -3,8 +3,12 @@ const file=name=>path.join(dir,name);
 const binary=new WebAssembly.Module(fs.readFileSync(process.argv[3]||file("linked.wasm")));
 let seed,ram,events,sites;
 const env={
+    cacheEvent:(op,index)=>events.push(5,op>>>0,index>>>0),
     result:(v,f)=>events.push(4,v>>>0,f>>>0),
-    observe:site=>{sites.add(site);events.push(3,site);}
+    observe:site=>{
+        if(events.length>100000)throw new WebAssembly.RuntimeError("trace limit");
+        sites.add(site);events.push(3,site);
+    }
 };
 for(const n of [1,2,4]){
     env["read"+(8*n)]=a=>{
@@ -56,7 +60,7 @@ async function verify(){
             }
             let effects=[];
             for(let j=0;j<events.length;){
-                const tag=events[j],len=tag===3?2:tag===4?3:4;
+                const tag=events[j],len=tag===3?2:(tag===4||tag===5)?3:4;
                 if(tag===2||tag===4)effects.push(...events.slice(j,j+len));
                 j+=len;
             }

@@ -17,7 +17,7 @@ def features(cases):
         effect=[]
         while i<len(events):
             tag=events[i]
-            width={1:4,2:4,3:2,4:3}[tag]
+            width={1:4,2:4,3:2,4:3,5:3}[tag]
             if tag==3:sites.add(events[i+1])
             if tag in (2,4):effect+=events[i:i+width]
             i+=width

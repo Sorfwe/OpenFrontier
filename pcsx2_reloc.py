@@ -68,7 +68,10 @@ def relocate(root,bundle,bases,ram,passed):
                 count+=1
             if count:
                 body=bytes(body)
-                code,skip,calls=recover(idx,body,a,ee_product=True,allow_loops=True,extended=True)
+                import block_switch
+                tables=block_switch.relocate(getattr(original[k][3],'tables',{}),ram,base)
+                code,skip,calls=recover(idx,body,a+base,ee_product=True,allow_loops=True,extended=True,tables=tables)
+                if tables:skip.module_base=base
                 if calls.keys()!=graph[k].keys():raise ValueError('changed call graph')
                 nodes[k]=(idx,body,code,skip)
                 changed[k]=count

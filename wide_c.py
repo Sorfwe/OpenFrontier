@@ -36,7 +36,29 @@ F=['fp'+str(i) for i in range(32)]
 F[0]='answer'
 F[12:16]=['x','y','z','w']
 
-def recover(idx,body,addr,*,ee_product=False,allow_loops=False,extended=False):
+def pair_end(words,i,targets):
+    """Recognize two halves with at most one independent instruction between."""
+    w=words[i]
+    op=w>>26
+    rs,rt=w>>21&31,w>>16&31
+    right,gap={34:(38,3),42:(46,3),26:(27,7),44:(45,7)}[op]
+    def matches(j):
+        return (j<len(words) and j not in targets and words[j]>>26==right
+                and words[j]&0x3ffffff==(w&0x3ffffff)-gap)
+    if matches(i+1):return i+1
+    if i+1 in targets or not matches(i+2):return None
+    mid=words[i+1]
+    m=mid>>26
+    if op in (44,42) and m in (3,4,5,6,7) and 31 not in (rs,rt):return i+2
+    if m in (9,12,13,14,15):dest=mid>>16&31
+    elif m==0 and mid&63 in (0,2,33,35,36,37,38,45):dest=mid>>11&31
+    else:return None
+    if dest in (rs,rt):return None
+    if op in (26,34) and rt in (mid>>21&31,mid>>16&31):return None
+    return i+2
+
+
+def recover(idx,body,addr,*,ee_product=False,allow_loops=False,extended=False,tables=None):
     ops=h.decode(body,addr)
     words=struct.unpack('<%dI'%len(ops),body)
     lines=[]
@@ -44,6 +66,10 @@ def recover(idx,body,addr,*,ee_product=False,allow_loops=False,extended=False):
     back=set()
     skip=set()
     slots={}
+    saves=set()
+    if extended:
+        for w in words:
+            if w>>26==55 and w>>21&31==29:saves.add((w>>16&31,w&65535))
     calls={}
     for i,o in enumerate(ops):
         if o.isBranch():
@@ -53,9 +79,20 @@ def recover(idx,body,addr,*,ee_product=False,allow_loops=False,extended=False):
                 if not allow_loops:raise ValueError('loop')
                 back.add(j)
             targets.add(j)
+    if tables:
+        from block_switch import FrameSlots
+        skip=FrameSlots(skip,tables)
+        targets.update((v-addr)//4 for pos,entries in tables.values() for v in entries)
     pairs=set()
     def emit(s):
         lines.append('    '+s)
+    guarded=None
+    if extended and len(body) in (144,356):
+        from block_optional import callback
+        guarded=callback(body)
+        if guarded:emit(f'if ({V[guarded]}) __builtin_trap();')
+    def full(reg):
+        return f'(((unsigned long long)upper{reg}<<32)|{V[reg]})' if reg else '0ULL'
     def expr(i):
         word=words[i]
         op=ops[i].getOpcodeName()
@@ -67,20 +104,72 @@ def recover(idx,body,addr,*,ee_product=False,allow_loops=False,extended=False):
         def assign(name,val):
             if name=='0':raise ValueError('discard')
             if name!=val: emit(f'{name} = {val};')
+            if extended and name in V[1:] and op not in ('ld','lq','ldl','por'):
+                emit(f'upper{V.index(name)} = '+('0;' if op=='lwu' else f'(Word)((Int){name} >> 31);'))
+        def put64(reg,expression):
+            if not reg:raise ValueError('discard')
+            emit(f'{{ unsigned long long both = {expression};')
+            emit(f'{V[reg]}=(Word)both; upper{reg}=(Word)(both>>32); }}')
         def offset():
             if not imm:return a
             return f'{a} {"+" if imm>0 else "-"} {abs(imm)}u'
         if i in pairs or op=='nop':return
+        if guarded and op=='jalr':
+            emit('__builtin_trap();')
+            return
+        if extended and op in ('daddu','dsubu','and','or','xor','nor'):
+            sign={'daddu':'+','dsubu':'-','and':'&','or':'|','xor':'^','nor':'|'}[op]
+            put64(rd,('~' if op=='nor' else '')+f'({full(rs)} {sign} {full(rt)})')
+            return
+        if extended and op in ('daddiu','ori','andi','xori'):
+            sign={'daddiu':'+','ori':'|','andi':'&','xori':'^'}[op]
+            put64(rt,f'{full(rs)} {sign} ({imm if op=="daddiu" else u})')
+            return
+        if extended and op in ('slti','sltiu','slt','sltu'):
+            cast='(unsigned long long)' if op.endswith('u') else '(long long)'
+            right=str(imm) if 'i' in op else full(rt)
+            assign(b if 'i' in op else c,f'{cast}{full(rs)} < {cast}({right})')
+            return
+        if extended and op in ('pcpyld','pcpyud','psubb','psubw','pand','pnor','pxor'):
+            if not rd:raise ValueError('packed destination')
+            emit(f'{{ unsigned long long leftLo={full(rs)}, rightLo={full(rt)};')
+            emit(f'unsigned long long leftHi=r->wide[{rs}], rightHi=r->wide[{rt}];')
+            if op=='pcpyld':lo,hi='rightLo','leftLo'
+            elif op=='pcpyud':lo,hi='leftHi','rightHi'
+            elif op=='pxor':lo,hi='leftLo^rightLo','leftHi^rightHi'
+            elif op in ('pand','pnor'):
+                def combine(x,y):return f'{x}&{y}' if op=='pand' else f'~({x}|{y})'
+                lo,hi=combine('leftLo','rightLo'),combine('leftHi','rightHi')
+            else:
+                bits=8 if op=='psubb' else 32
+                mask=(1<<bits)-1
+                emit('unsigned long long lowBits=0, highBits=0;')
+                emit(f'for(Word shift=0;shift<64;shift+={bits}) {{')
+                for part,field in [('Lo','lowBits'),('Hi','highBits')]:
+                    emit(f'{field} |= (((left{part}>>shift)-(right{part}>>shift)) & {mask}ULL)<<shift;')
+                emit('}')
+                lo,hi='lowBits','highBits'
+            put64(rd,lo)
+            emit(f'r->wide[{rd}]={hi}; }}')
+            return
         if extended and op in ('lwl','swl'):
             if (i+1 in targets or i+1>=len(ops) or not rt or (rs==rt and op=='lwl')
                     or (i and (ops[i-1].isBranch() or ops[i-1].isFunctionCall() or ops[i-1].isJrRa()))
-                    or words[i+1]>>26 != (38 if op=='lwl' else 46)
-                    or (words[i+1]&0x3ffffff)!=(word&0x3ffffff)-3):
+                    or pair_end(words,i,targets) is None):
                 raise ValueError('unaligned word pair')
-            pairs.add(i+1)
+            pairs.add(pair_end(words,i,targets))
             imm-=3
             if op=='lwl':assign(b,f'read32({offset()})')
             else:emit(f'write32({offset()}, {b});')
+            return
+        if extended and op in ('mult1','multu1') and rd:
+            assign(c,f'{a} * {b}')
+            return
+        if extended and op in ('mult','multu'):
+            typ='(long long)(Int)' if op=='mult' else '(unsigned long long)'
+            emit(f'{{ unsigned long long product64={typ}{a} * {typ}{b};')
+            emit('quotient=(Word)product64; remainderWord=(Word)(product64>>32); }')
+            if rd:assign(c,'quotient')
             return
         if extended and op=='mtlo':
             emit(f'quotient = {a};')
@@ -102,7 +191,9 @@ def recover(idx,body,addr,*,ee_product=False,allow_loops=False,extended=False):
                     if op=='mfhi':raise ValueError('unmodelled high accumulator')
                     assign(c,'quotient')
                     return
-                if previous in ('mult','multu','div','divu'):break
+                if previous in ('mult','multu','div','divu'):
+                    assign(c,'quotient' if op=='mflo' else 'remainderWord')
+                    return
         if extended and op=='por' and rd:
             assign(c,f'{a} | {b}')
             emit(f'upper{rd} = upper{rs} | upper{rt};')
@@ -124,10 +215,9 @@ def recover(idx,body,addr,*,ee_product=False,allow_loops=False,extended=False):
         if allow_loops and op in ('ldl','sdl'):
             if (i+1 in targets or i+1>=len(ops) or not rt or (rs==rt and op=='ldl')
                     or (i and (ops[i-1].isBranch() or ops[i-1].isFunctionCall() or ops[i-1].isJrRa()))
-                    or words[i+1]>>26 != (27 if op=='ldl' else 45)
-                    or (words[i+1]&0x3ffffff)!=(word&0x3ffffff)-7):
+                    or pair_end(words,i,targets) is None):
                 raise ValueError('unaligned pair')
-            pairs.add(i+1)
+            pairs.add(pair_end(words,i,targets))
             imm-=7
             low=offset()
             imm+=4
@@ -139,7 +229,9 @@ def recover(idx,body,addr,*,ee_product=False,allow_loops=False,extended=False):
                 emit(f'write32({low}, {b});')
                 emit(f'write32({high}, upper{rt});')
             return
-        if op in ('sd','ld') and rs==29 and rt in (*range(16,24),30,31):
+        if (op in ('sd','ld') and rs==29 and rt in (*range(16,24),30,31) and
+            (not extended or rt==31 or (op=='sd' and (rt,u) in saves) or
+             (op=='ld' and slots.get(imm)==rt))):
             if op=='sd':slots[imm]=rt
             elif slots.get(imm)!=rt:raise ValueError('frame')
             skip.add(i)
@@ -212,7 +304,11 @@ def recover(idx,body,addr,*,ee_product=False,allow_loops=False,extended=False):
             left='(Int)'+b if op.startswith('sra') else b
             assign(c,f'{left} {"<<" if op.startswith("sll") else ">>"} {right}')
         elif op in ('movn','movz'):
-            emit(f'if ({"!" if op=="movz" else ""}{b}) {c} = {a};')
+            if extended:
+                emit(f'if ({"!" if op=="movz" else ""}{full(rt)}) {{')
+                put64(rd,full(rs))
+                emit('}')
+            else:emit(f'if ({"!" if op=="movz" else ""}{b}) {c} = {a};')
         elif op in ('lw','lwu','lbu','lb','lhu','lh','lwc1'):
             width={'lw':32,'lwu':32,'lbu':8,'lb':8,'lhu':16,'lh':16,'lwc1':32}[op]
             val=f'read{width}({offset()})'
@@ -243,6 +339,14 @@ def recover(idx,body,addr,*,ee_product=False,allow_loops=False,extended=False):
         if o.isBranch() or op in ('jal','jr'):
             if i+1 in targets or i+1>=len(ops):raise ValueError('slot')
             if op=='jr':
+                if tables and i in tables:
+                    reg=V[words[i]>>21&31]
+                    emit(f'switch ({reg}) {{')
+                    for v in sorted(set(tables[i][1])):
+                        emit(f'case {v}u: goto block{(v-addr)//4};')
+                    emit('default: __builtin_trap(); }')
+                    i+=2
+                    continue
                 if not o.isJrRa():raise ValueError('return')
                 expr(i+1)
                 if i!=len(ops)-2:
@@ -261,6 +365,7 @@ def recover(idx,body,addr,*,ee_product=False,allow_loops=False,extended=False):
                 emit('answer = asFloat(floatResult());')
             else:
                 w=words[i]; a=V[(w>>21)&31]; b=V[(w>>16)&31]
+                if extended:a,b=full((w>>21)&31),full((w>>16)&31)
                 j=(o.getBranchVramGeneric()-addr)//4
                 likely=op.endswith('l')
                 m=op[:-1] if likely else op
@@ -268,13 +373,14 @@ def recover(idx,body,addr,*,ee_product=False,allow_loops=False,extended=False):
                       'blez':f'(Int){a} <= 0','bgtz':f'(Int){a} > 0','bltz':f'(Int){a} < 0',
                       'bgez':f'(Int){a} >= 0','bc1t':'condition','bc1f':'!condition','b':'1'}.get(m)
                 if not cond:raise ValueError(op)
+                if extended:cond=cond.replace('(Int)','(long long)')
                 if likely:
                     emit(f'if ({cond}) {{')
                     expr(i+1)
                     emit(f'goto block{j}; }}')
                 elif ops[i+1].isNop():emit(f'if ({cond}) goto block{j};')
                 else:
-                    emit(f'take = {cond};')
+                    emit(f'take = !!({cond});' if extended else f'take = {cond};')
                     expr(i+1)
                     emit(f'if (take) goto block{j};')
             i+=2

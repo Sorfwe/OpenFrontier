@@ -4,7 +4,8 @@ import hashlib,json
 
 SOURCE=Path(__file__).resolve().parent
 SOURCES=('wide_c.py','block_graph.py','block_link.py','block_run.py','block_helpers.py',
-         'block_seek.py','block_strings.py','block_verify.js','wide_trace.py')
+         'block_seek.py','block_strings.py','block_switch.py','block_optional.py','block_cache.py',
+         'block_services.py','block_close.py','block_virtual.py','pcsx2_reloc.py','block_verify.js','wide_trace.py')
 ARTIFACTS=('linked.c','linked.wasm','sites.csv','modes.json','chains.csv','failures.json','diagnostics.json')
 
 

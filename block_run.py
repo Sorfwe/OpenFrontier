@@ -4,6 +4,10 @@ from block_graph import resolve,LINK,digest,STRIDE,EXTENDED
 from block_helpers import FILL_HASH
 import block_seek as seek
 import block_strings as strings
+import block_cache as cache
+import block_services as services
+import block_close as close
+import block_virtual as virtual
 from wide_trace import ptr,FLOATS,MASK
 from unicorn import *
 from unicorn.mips_const import *
@@ -46,7 +50,7 @@ def fixture_plan(root,nodes,graph):
     if ('BIN/1001.REL',0xecb38) in dependencies:
         plan.append(('lookup',))
     if ('SCUS_975.58',0x1df2c30) in dependencies:
-        code=nodes[root][2]
+        code=re.sub(r'(?m)^\s*upper\d+ = [^;]+;','',nodes[root][2])
         match=re.search(r'local0 = read32\(a(?: \+ (\d+)u)?\);\s+a = read32\(local0(?: \+ (\d+)u)?\);\s+value = invoke',code)
         if match:
             plan.append(('handle',int(match[1] or 0),int(match[2] or 0)))
@@ -95,6 +99,23 @@ def trial_word(mode,seed,index,default):
     return value[(mixed>>8)%len(value)]
 
 
+def field_word(mode,seed,delta,address,width,default):
+    """Keep the same field layout across changing synthetic base pointers."""
+    variant=(mode>>8)&4095
+    mix=((delta&65535)*2654435761+variant*2246822519)&MASK
+    mix^=mix>>16
+    mix=(mix*0x7feb352d)&MASK
+    mix^=mix>>15
+    kind=(mode>>5)&7
+    if width<4:
+        value=(seed+(mix>>8))%8
+        number=(0,1,value&1,value,1<<value,0xff,seed%64,seed%4)[(kind+(mix>>5))&7]
+        return number<<(8*(address&3))&MASK
+    if (mix&31)>=(mode&31):return default
+    return (0,1,seed%5,0x3f800000,seed&1,default&~63,
+            (seed%7)*4,default if seed&1 else 0)[(kind+(mix>>5))&7]
+
+
 def argument_profile(mode,seed,args):
     mask=mode&255
     family=mode>>8&7
@@ -119,26 +140,65 @@ def prepare(root,nodes,graph,*,unit=None,mode=0,seeds=None,snapshot=None,objects
     packed={}
     vectors={}
     accumulates={}
+    second_products={}
     divisions={}
     unaligned_words=set()
     spill_vectors={}
     square_roots={}
     starts={}
     sizes={}
+    switches={}
+    optional={}
+    scheduler_sites={}
+    indirect={}
+    cache_pc=None
+    table_words={}
+    methods={}
+    used=reachable(graph,[root])
+    live_targets={graph[k][j] for k in used for j in graph[k] if (k,j) in virtual.SITES}
+    if live_targets and snapshot is not None and not virtual.observed(snapshot):
+        raise ValueError('unrecognized virtual table')
     def addr(k):
-        if k in (('SCUS_975.58',seek.BACKEND),('SCUS_975.58',seek.READ_BACKEND)):return k[1]
+        if k in live_targets:return virtual.BASE+k[1]
+        if k in (('SCUS_975.58',seek.BACKEND),('SCUS_975.58',seek.READ_BACKEND),('SCUS_975.58',close.BACKEND)):return k[1]
         pc=BASE+nodes[k][0]*STRIDE
         if pc>=END:raise ValueError("arena size")
         return pc
-    for k in reachable(graph,[root]):
+    for k in used:
         idx,body,_,skip=nodes[k]
         pc=addr(k)
+        from block_optional import callback
+        arg=callback(body)
+        if arg:optional[pc]=UC_MIPS_REG_0+arg
+        for i,(pos,entries) in getattr(skip,'tables',{}).items():
+            reg=UC_MIPS_REG_0+(struct.unpack_from('<I',body,i*4)[0]>>21&31)
+            origin=k[1]
+            if snapshot is not None:
+                # Relocated table addresses and code use the same module base.
+                if not hasattr(skip,'module_base'):raise ValueError('requires live table relocation')
+                origin=k[1]+skip.module_base
+            switches[pc+i*4]=(reg,{v:pc+v-origin for v in entries})
+            for j,v in enumerate(entries):
+                if table_words.setdefault(pos+4*j,v)!=v:raise ValueError('overlapping tables')
         starts[pc]=k
         sizes[pc]=len(body)
         code=bytearray(body)
         helper=digest(body)
-        if pc in (seek.BACKEND,seek.READ_BACKEND):
+        if helper==cache.STUB:
+            if snapshot is not None and not cache.checked(snapshot):raise ValueError('unknown cache handler')
+            replay=cache.Replay(cache.kernel())
+            cache_pc=pc+4
+            struct.pack_into('<I',code,4,0)
+        if isinstance(k,tuple) and k[0]=='SCUS_975.58' and k[1] in services.SPECS:
+            if snapshot is not None and not services.valid(snapshot):raise ValueError('unknown kernel')
+            if not scheduler_sites:scheduler=services.Scheduler()
+            scheduler_sites[pc+4]=k[1]
+            struct.pack_into('<I',code,4,0)
+        if pc in (seek.BACKEND,seek.READ_BACKEND,close.BACKEND):
             vm.mem_protect(pc&~4095,8192,UC_PROT_READ|UC_PROT_EXEC)
+        if k in live_targets:
+            vm.mem_protect(pc&~4095,4096,UC_PROT_READ|UC_PROT_EXEC)
+            methods.update({p:pc for p in range(pc,pc+len(body),4)})
         if digest(body)==FILL_HASH:
             # 5Kf lacks R5900 packed halfword broadcast and 128-bit stores.
             for index in (11,14,15,19):
@@ -146,22 +206,31 @@ def prepare(root,nodes,graph,*,unit=None,mode=0,seeds=None,snapshot=None,objects
                 struct.pack_into('<I',code,index*4,0)
             accesses[pc+29*4]=(UC_MIPS_REG_A3,0,8,True)
         for i,t in graph[k].items():
-            if k not in (('SCUS_975.58',seek.WRAPPER),('SCUS_975.58',seek.READ_WRAPPER)):
+            if (k,i) in virtual.SITES:
+                indirect[pc+4*i]=(UC_MIPS_REG_0+virtual.SITES[k,i][0],addr(t))
+            elif k==('SCUS_975.58',close.WRAPPER) and i==close.SITE:
+                if snapshot is not None and not close.observed(snapshot):raise ValueError('unknown close backend')
+                indirect[pc+4*i]=(UC_MIPS_REG_V0,close.BACKEND)
+            elif k not in (('SCUS_975.58',seek.WRAPPER),('SCUS_975.58',seek.READ_WRAPPER)):
                 struct.pack_into('<I',code,4*i,0x0c000000|(addr(t)//4))
             calls[pc+4*i]=(addr(t),idx*(STRIDE//4)+i)
         for i,(word,) in enumerate(struct.iter_unpack('<I',body)):
             op=word>>26
             if EXTENDED and word&0xfc00ffff in (26,27):
                 divisions[pc+4*i]=(UC_MIPS_REG_0+(word>>21&31),UC_MIPS_REG_0+(word>>16&31),word&63==26)
-            if EXTENDED and op in (34,42):
-                at=pc+4*i+(4 if op==42 else 0)
+            if EXTENDED and op in (34,46):
+                at=pc+4*i
                 unaligned_words.add(at)
-                accesses[at]=(UC_MIPS_REG_0+(word>>21&31),((word&65535)^32768)-32768-3,4,op==42)
+                accesses[at]=(UC_MIPS_REG_0+(word>>21&31),((word&65535)^32768)-32768-(3 if op==34 else 0),4,op==46)
+            if EXTENDED and word&0xfc0007ff in (0x70000018,0x70000019):
+                second_products[pc+4*i]=word
+                struct.pack_into('<I',code,4*i,0)
             if EXTENDED and word&0xfc0007ff in (0x70000000,0x70000001):
                 accumulates[pc+4*i]=word
                 struct.pack_into('<I',code,4*i,0)
             if ((helper in strings.HELPERS or helper==strings.COMPARE) and op in (28,30,31)) or (EXTENDED and helper!=FILL_HASH and
-                    ((op in (30,31) and i not in skip) or word&0xfc0007ff==0x700004a9)):
+                    ((op in (30,31) and i not in skip) or
+                     (op==28 and word&2047 in (0x4a9,0x389,0x3a9,0x4e9,0x489,0x4c9,0x248,0x48)))):
                 vectors[pc+4*i]=word
                 struct.pack_into('<I',code,4*i,0)
             if op in (30,31) and i in skip:
@@ -175,9 +244,9 @@ def prepare(root,nodes,graph,*,unit=None,mode=0,seeds=None,snapshot=None,objects
                 likely[pc+4*i+4]=(17,0,(word>>16)&1)
             if op in (20,21,22,23) or op==1 and (word>>16&31) in (2,3):
                 likely[pc+4*i+4]=(op,(word>>21)&31,(word>>16)&31)
-            if op in (26,44):
-                at=pc+4*i+(4 if op==44 else 0)
-                accesses[at]=(UC_MIPS_REG_0+(word>>21&31),((word&65535)^32768)-32768-7,8,op==44)
+            if op in (26,45):
+                at=pc+4*i
+                accesses[at]=(UC_MIPS_REG_0+(word>>21&31),((word&65535)^32768)-32768-(7 if op==26 else 0),8,op==45)
             if op in widths:
                 accesses[pc+4*i]=(UC_MIPS_REG_0+(word>>21&31),((word&65535)^32768)-32768,widths[op],op in (40,41,43,57))
             if word&0xffe0f83f==0x46000004:
@@ -204,7 +273,18 @@ def prepare(root,nodes,graph,*,unit=None,mode=0,seeds=None,snapshot=None,objects
         # Memory instrumentation in Unicorn can re-enter a branch target
         # after a memory operation in a delay slot. Sample at instruction
         # boundaries and read actual completed stores from guest RAM.
-        nonlocal store,product,fix_div
+        nonlocal store,product,fix_div,jump
+        if jump and pc!=jump[0]+4:
+            _,destination,reg,v=jump
+            if pc!=destination:raise ValueError('jump destination')
+            cpu.reg_write(reg,v)
+            jump=None
+        if pc in switches:
+            reg,targets=switches[pc]
+            v=cpu.reg_read(reg)
+            if v not in targets:raise ValueError('unexpected table target')
+            jump=(pc,targets[v],reg,v)
+            cpu.reg_write(reg,targets[v])
         if fix_div is not None:
             cpu.reg_write(UC_MIPS_REG_LO,fix_div[0])
             cpu.reg_write(UC_MIPS_REG_HI,fix_div[1])
@@ -222,9 +302,10 @@ def prepare(root,nodes,graph,*,unit=None,mode=0,seeds=None,snapshot=None,objects
                 events.extend((2,min(n,4),a+part,(v>>(part*8))&MASK))
             for b in range(n):ram[a+b]=v>>(8*b)&255
             store=None
-        base=pc&~(STRIDE-1)
+        base=methods.get(pc,pc&~(STRIDE-1))
         if seek.BACKEND<=pc<seek.BACKEND+280:base=seek.BACKEND
         if seek.READ_BACKEND<=pc<seek.READ_BACKEND+468:base=seek.READ_BACKEND
+        if close.BACKEND<=pc<close.BACKEND+28:base=close.BACKEND
         if pc-base>=sizes.get(base,0):raise ValueError('unexpected PC')
         if pc in packed:
             which=packed[pc]
@@ -241,7 +322,29 @@ def prepare(root,nodes,graph,*,unit=None,mode=0,seeds=None,snapshot=None,objects
                 for i,v in enumerate(quad):ram[dest+i]=v
                 for i in range(0,16,4):events.extend((2,4,dest+i,int.from_bytes(quad[i:i+4],'little')))
 
-        if pc in starts and pc!=addr(root):
+        if pc in indirect and cpu.reg_read(indirect[pc][0])!=indirect[pc][1]:
+            raise ValueError('unknown indirect target')
+        if pc in scheduler_sites:
+            service=scheduler_sites[pc]
+            if cpu.reg_read(UC_MIPS_REG_V1)!=services.SPECS[service][0]:raise ValueError('unknown service')
+            def load(address):
+                preload(address,4)
+                if not all(address+i in ram for i in range(4)):raise ValueError('missing scheduler state')
+                return sum(ram[address+i]<<(8*i) for i in range(4))
+            actions,reg_values=scheduler.run(service,cpu.reg_read(UC_MIPS_REG_A0),load)
+            for tag,address,v in actions:
+                events.extend((tag,4,address,v))
+                if tag==2:
+                    for i in range(4):ram[address+i]=(v>>(8*i))&255
+            for reg,v in reg_values.items():cpu.reg_write(UC_MIPS_REG_0+reg,v)
+        if pc==cache_pc:
+            if cpu.reg_read(UC_MIPS_REG_V1)!=100:raise ValueError('unexpected syscall')
+            ops,regs=replay.run(cpu.reg_read(UC_MIPS_REG_A0))
+            events.extend(ops)
+            cpu.reg_write(UC_MIPS_REG_V1,400)
+            for reg,value in regs.items():cpu.reg_write(UC_MIPS_REG_0+reg,value)
+        if pc in optional and cpu.reg_read(optional[pc]):raise ValueError('non-null callback')
+        if pc in starts and (pc!=addr(root) or cpu.reg_read(UC_MIPS_REG_RA)!=END):
             site=cpu.reg_read(UC_MIPS_REG_RA)-8
             if site not in calls or calls[site][0]!=pc:raise ValueError('wrong destination')
             events.extend((3,calls[site][1]))
@@ -258,6 +361,11 @@ def prepare(root,nodes,graph,*,unit=None,mode=0,seeds=None,snapshot=None,objects
             if instr>>26==31:quad_stack[loc]=upper.get(reg,0)
             elif loc in quad_stack:upper[reg]=quad_stack[loc]
             else:raise ValueError('missing vector spill')
+        if pc in second_products:
+            instr=second_products[pc]
+            s,t,d=[(instr>>i)&31 for i in (21,16,11)]
+            low=(cpu.reg_read(UC_MIPS_REG_0+s)*cpu.reg_read(UC_MIPS_REG_0+t))&MASK
+            if d:cpu.reg_write(UC_MIPS_REG_0+d,low if low<1<<31 else low-(1<<32))
         if pc in accumulates:
             instr=accumulates[pc]
             s,t,d=[(instr>>i)&31 for i in (21,16,11)]
@@ -282,6 +390,8 @@ def prepare(root,nodes,graph,*,unit=None,mode=0,seeds=None,snapshot=None,objects
                 if a%16 or not 4096<=a<=0x4000000-16:raise ValueError('quad alignment')
                 if op==30:
                     preload(a,16)
+                    if mode:
+                        for off in range(a,a+16,4):initial.setdefault(off,ptr((off>>2)+seed*37))
                     v=int.from_bytes(bytes(ram.get(a+i,ptr(((a+i)>>2)+seed*37)>>(8*(i&3))&255) for i in range(16)),'little')
                     put(t,v)
                 else:
@@ -307,9 +417,13 @@ def prepare(root,nodes,graph,*,unit=None,mode=0,seeds=None,snapshot=None,objects
                     for offset in range(a&~3,a+n,4):
                         if offset in initial:continue
                         default=ptr((offset>>2)+seed*37)
-                        v=trial_word(mode,seed,offset>>2,default)
+                        if mode>=0x200000:
+                            v=field_word(mode,seed,delta+offset-(a&~3),a,n,default)
+                        else:v=trial_word(mode,seed,offset>>2,default)
+                        # A second load can have a different width or base. Preserve
+                        # even the default word from the first read for both runners.
+                        initial[offset]=v
                         if v!=default:
-                            initial[offset]=v
                             for b in range(4):ram.setdefault(offset+b,(v>>(8*b))&255)
                 value=bytes(ram.get(a+b,ptr(((a+b)>>2)+seed*37)>>(8*((a+b)&3))&255) for b in range(n))
                 cpu.mem_write(a,value)
@@ -321,9 +435,13 @@ def prepare(root,nodes,graph,*,unit=None,mode=0,seeds=None,snapshot=None,objects
     cases=[]
     profile=mode
     for seed in (seeds if seeds is not None else (*range(128),*range(811,939))):
+        jump=None
         mode=profile[seed//8%2] if isinstance(profile,list) else profile
-        registers=mode if mode>=0x100000 else 0
+        registers=mode if 0x100000<=mode<0x200000 else 0
         if registers:mode=0
+        elif mode>=0x40000000:
+            registers=(mode>>16)&2047
+            mode=0x200000+(mode&65535)
         fix_div=None
         product=None
         vm.context_restore(state)
@@ -336,7 +454,7 @@ def prepare(root,nodes,graph,*,unit=None,mode=0,seeds=None,snapshot=None,objects
         if objects:
             args[0]=objects[seed%len(objects)]
             args[1]=objects[(seed+7)%len(objects)]
-        if mode:
+        if 0<mode<0x100000:
             args=[trial_word(mode,seed,j+100,x) for j,x in enumerate(args)]
         if registers:argument_profile(registers,seed,args)
         if unit in ('2189','2595','4948','3013','2217','2218','2223'):
@@ -352,6 +470,12 @@ def prepare(root,nodes,graph,*,unit=None,mode=0,seeds=None,snapshot=None,objects
             initial={}
             if unit=='2227':
                 args[:3]=[0,seed%128,seed%4]
+            elif unit in close.UNITS:args[0]=seed%18+int(unit!='2229')
+        elif unit in close.UNITS:close.fixture(unit,seed,args,initial)
+        elif unit=='4111':
+            initial[args[1]+64]=0x2200000
+            initial[args[1]+68]=seed%8
+            initial[0x2200004]=0x2300000
         elif unit=='2227':initial=seek.fixture(seed,args)
         elif unit=='2358':
             # A small record index and a 2-byte record, not a pointer argument.
@@ -394,6 +518,12 @@ def prepare(root,nodes,graph,*,unit=None,mode=0,seeds=None,snapshot=None,objects
             def follow(address):return ptr((address>>2)+seed*37)
             obj=follow(follow(follow(args[0]+4)+20)+956)
             initial[obj+68]=(seed%5)<<8
+        if snapshot is None:
+            if (virtual.MODULE,virtual.FIND) in used:virtual.fixture(seed,args,initial)
+            if (virtual.MODULE,virtual.CHANGE) in used:virtual.transition(seed,args,initial)
+            if scheduler_sites:services.fixture(unit,seed,args,initial)
+            for address,v in table_words.items():
+                if initial.setdefault(address,v)!=v:raise ValueError('fixture overlaps table')
         for a,v in initial.items():
             for i in range(4):ram[a+i]=(v>>(8*i))&255
         fp=[FLOATS[(seed+j)%8] for j in range(4)]

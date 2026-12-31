@@ -15,7 +15,7 @@ def varied(result):
             output=[]
             while i<len(trace):
                 tag=trace[i]
-                length={1:4,2:4,3:2,4:3}[tag]
+                length={1:4,2:4,3:2,4:3,5:3}[tag]
                 if tag==3:seen.add(trace[i+1])
                 if tag in (2,4):output.extend(trace[i:i+length])
                 i+=length

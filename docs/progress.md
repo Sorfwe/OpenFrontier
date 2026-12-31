@@ -49,8 +49,8 @@ callers and 4,067 direct sites pass, with no remaining mock or unverified
 dependency in their reachable chains. Review the results before moving on.
 Repeat this sequence at 20%, 30% and subsequent ten-point thresholds.
 
-The latest integrated run passed 694 of 1,945 callers and 1,188 of 4,067
-direct sites. That leaves 1,251 callers. PCSX2 checks independently located
+The latest integrated run passed 802 of 1,945 callers and 1,395 of 4,067
+direct sites. That leaves 1,143 callers. PCSX2 checks independently located
 2,213 matching sites across 16 captures. These address checks do not show
 that the game executed those calls. See [runtime replay](pcsx2.md).
 [Integration method and next steps](links01.md).

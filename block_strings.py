@@ -134,6 +134,7 @@ def helper(key):
 
 
 def operate(op,x,y):
+    if op==0x4c9:return x^y
     if op==0x389:return (x&((1<<64)-1))<<64 | (y&((1<<64)-1))
     if op==0x3a9:return (y>>64)<<64 | (x>>64)
     if op==0x4e9:return ~(x|y)&((1<<128)-1)

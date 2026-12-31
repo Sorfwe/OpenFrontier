@@ -8,6 +8,10 @@ from rel_sample import local_targets
 from block_helpers import FILL_HASH,fill_body
 import block_seek as seek
 import block_strings as strings
+import block_cache as cache
+import block_services as services
+import block_close as close
+import block_virtual as virtual
 
 EXTENDED=True
 LINK=WIDE.parent/'links01'
@@ -39,7 +43,15 @@ def frozen():
     return roots
 
 
-def closure(graph):
+def closure(graph,*,recursive=False):
+    if recursive:
+        # Mutually recursive bodies are linkable only when all outgoing
+        # targets exist. Dynamic termination is checked separately.
+        closed=set(graph)
+        while True:
+            bad={k for k in closed if any(t not in closed for t in graph[k].values())}
+            if not bad:return closed
+            closed-=bad
     closed=set()
     while True:
         ready={key for key,edges in graph.items() if key not in closed and all(t in closed for t in edges.values())}
@@ -61,6 +73,10 @@ def procedure_size(data,off,limit):
 
 
 def resolve(root):
+    from pcsx2_reloc import fixups
+    import block_switch
+    import block_optional
+    tags={}
     names,start,text=h.boot(root/BOOT)
     images={BOOT:text}
     tables={BOOT:{}}
@@ -93,7 +109,18 @@ def resolve(root):
         body=data[off:off+n]
         if k in roots and digest(body)!=roots[k]['sha256']:raise ValueError('wrong input')
         try:
-            if EXTENDED and digest(body)==strings.COMPARE:
+            if src==virtual.MODULE and a in virtual.SIGNATURES and virtual.available():
+                code,skip,calls=virtual.decode(len(nodes),k,body)
+            elif k==(BOOT,close.WRAPPER) and digest(body)==close.WRAPPER_HASH:
+                code,skip,calls=close.decode(len(nodes),body)
+            elif k==(BOOT,close.BACKEND) and digest(body)!=close.BACKEND_HASH:
+                raise ValueError('unexpected close backend')
+            elif (src==BOOT and a in services.SPECS and digest(body)==services.SPECS[a][3]
+                  and services.samples()):
+                code,skip,calls=services.routine(a),set(),{}
+            elif k==(BOOT,cache.ADDRESS) and digest(body)==cache.STUB and cache.kernel():
+                code,skip,calls=cache.body(),set(),{}
+            elif EXTENDED and digest(body)==strings.COMPARE:
                 code,skip,calls=strings.compare_body(),set(),{}
             elif digest(body) in strings.HELPERS:
                 code,skip,calls=strings.helper(digest(body)),set(),{}
@@ -108,7 +135,11 @@ def resolve(root):
             elif digest(body)==FILL_HASH:
                 code,skip,calls=fill_body(),set(),{}
             else:
-                code,skip,calls=recover(len(nodes),body,a,ee_product=True,allow_loops=True,extended=EXTENDED)
+                switches=None
+                if src!=BOOT and any(w&0xfc1fffff==8 and w!=0x03e00008 for w, in iter_unpack('<I',body)):
+                    if src not in tags:tags[src]=fixups(data)
+                    switches=block_switch.decode(body,a,data,tags[src])
+                code,skip,calls=recover(len(nodes),body,a,ee_product=True,allow_loops=True,extended=EXTENDED,tables=switches)
         except ValueError as e:
             if k in roots:raise
             failed[k]=str(e);continue
@@ -118,7 +149,11 @@ def resolve(root):
         for j,t in calls.items():
             site=a+j*4
             sym=''
-            if site in tables[src]:
+            if (k,j) in virtual.SITES:
+                if t!=virtual.SITES[k,j][-1]:raise ValueError('wrong virtual target')
+                target=(src,t)
+                typ='virtual'
+            elif site in tables[src]:
                 sym,add=tables[src][site]
                 target=(BOOT,names[sym]) if sym in names and not add and not t else ('unknown',-1)
                 typ='import'
@@ -129,7 +164,8 @@ def resolve(root):
             if k in roots:edges.append((k,j,typ,sym,target))
             if target[0] in images:queue.append(target)
             else:failed[target]='unresolved target'
-    closed=closure(graph)
+    closed=closure(graph,recursive=True)
+    closed=block_optional.restrict(roots,nodes,graph,closed)
     return roots,nodes,graph,failed,edges,closed
 
 

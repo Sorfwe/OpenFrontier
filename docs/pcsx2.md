@@ -122,14 +122,14 @@ and never overwrite the full comparison. A scene with no candidate objects
 is skipped in object mode.
 
 The recorded run covered 16 images and 7 additional object-pool runs.
-Of 402 callers attempted, 131 passed in at least one replay and 89
-passed with actual snapshot reads. Of those 89, 80 showed no mismatch
+Of 469 callers attempted, 145 passed in at least one replay and 98
+passed with actual snapshot reads. Of those 98, 89 showed no mismatch
 in any tested scene. Eighteen callers had a mismatch somewhere, including
 nine with a pass in another run. In each mismatch the first differing
 word on both sides had a NaN bit pattern. The runner preserves the
 difference. These tests cannot establish actual hardware floating-point
-behavior. In the first-level layout, 400 eligible chains used 972 verified
-data fixups across 243 code bodies.
+behavior. In the first-level layout, 467 eligible chains used 1,241 verified
+data fixups across 290 code bodies.
 
 The dispatch experiment runs the 1001.REL transition at offset 0x2be88 on
 private memory copies and a synthetic owner. Both the original code and C
@@ -138,3 +138,36 @@ The replay compares target, adjusted argument, owner fields, callback stores
 and stopping point. It restores memory between cases. Across four captures,
 1,610 of 5,548 cases returned fully and 3,938 stopped at unknown methods.
 These probes do not establish which object belongs to any particular caller.
+
+## Local handler tests
+
+Run the following commands from the checkout after capturing the game.
+The cache check also requires the extracted disc and the local compiler.
+
+~~~sh
+python check_cache.py ../../work/tlf ../../work/compiler/ziglang/zig.exe
+python check_services.py
+~~~
+
+The captured kernel is identified by its exception vector, dispatcher,
+service entries and handler digests. There is no kernel dump in the tree.
+The reference executes the original FlushCache routine in a separate
+Unicorn instance, observing barrier and cache requests instead of simulating
+physical cache lines. The C implementation emits the same ordered operations.
+The standalone wrapper produced 256 equal traces with constant output.
+It contributes no new caller credit.
+
+GetThreadId and PollSema use their captured kernel bodies. WaitSema tests
+only the inner routine on paths that return without a context switch.
+The reference stops on entry to the blocking path. No thread is woken
+or suspended by this test. Across 16 snapshots, the table sweep saw four
+thread IDs, 8,130 completed semaphore probes and 126 blocked waits.
+
+The disc close path checks the callback against the observed table and
+executes both the backend and descriptor release. Virtual dispatch in
+1001.REL uses three specific method slots found in the first level.
+The code accepts only the observed module layout and checked method
+destinations. Other methods require their own implementation and tests.
+Synthetic linked lists exercise the lookup, including an empty list,
+different matching nodes and traversal to the end. The choice of object
+type in the synthetic fixture does not establish its identity in play.

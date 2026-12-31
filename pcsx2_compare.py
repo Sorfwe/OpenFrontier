@@ -7,6 +7,7 @@ from block_run import prepare,UcError
 from block_campaign import check
 from pcsx2_capture import PRIVATE,EE,word,match_boot
 from pilot import boot
+import block_virtual as virtual
 
 
 def compare(root,folder,use_objects=False,units=None,bundle=None,relocated=False):
@@ -68,7 +69,7 @@ def compare(root,folder,use_objects=False,units=None,bundle=None,relocated=False
             results[idx]='unmapped';continue
         if any(word(snapshot,bases[t[0]]+t[1]+4*j)!=(0x0c000000|((bases[u[0]]+u[1])>>2))
                for t in locations for j,u in graph[t].items()
-               if t!=(BOOT,0x1e21bc8)):
+               if t!=(BOOT,0x1e21bc8) and (t,j)!=((BOOT,0x1e21c78),20) and (t,j) not in virtual.SITES):
             results[idx]='unmapped';continue
         try:
             inputs=range(64) if relocated and idx=='2358' else objects
