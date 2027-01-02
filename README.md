@@ -6,7 +6,7 @@ Independent research into the US PlayStation 2 release of **Jak and Daxter: The 
 
 ## Block 01
 
-The first integration block now covers 802 of 1,945 callers and 1,395 of 4,067 direct call sites under offline differential tests. These counts measure limited behavior checks. They do not establish a playable build or binary equivalence.
+The first integration block now covers 807 of 1,945 callers and 1,403 of 4,067 direct call sites under offline differential tests. These counts measure limited behavior checks. They do not establish a playable build or binary equivalence.
 
 [Progress](docs/progress.md) · [Reproduce the checks](docs/links01.md) · [Local PCSX2 workflow](docs/pcsx2.md)
 

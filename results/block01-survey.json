@@ -1,0 +1,57 @@
+{
+  "bases": [
+    0,
+    10725813,
+    11745281,
+    12847177
+  ],
+  "counts": {
+    "0": {
+      "callers": 340,
+      "probes": 199391,
+      "rejected": 0
+    },
+    "1": {
+      "callers": 318,
+      "probes": 224554,
+      "rejected": 0
+    },
+    "pixel": {
+      "callers": 38,
+      "probes": 149904,
+      "rejected": 0
+    }
+  },
+  "profiles": {
+    "2579": {
+      "mode": 2810416,
+      "pixel": false,
+      "previous": "constant",
+      "sites": 1
+    },
+    "2807": {
+      "mode": 1107726968,
+      "pixel": false,
+      "previous": "partial",
+      "sites": 2
+    },
+    "3262": {
+      "mode": 1124899216,
+      "pixel": false,
+      "previous": "constant",
+      "sites": 1
+    },
+    "4256": {
+      "mode": 1141816959,
+      "pixel": false,
+      "previous": "constant",
+      "sites": 1
+    },
+    "4940": {
+      "mode": 1166070207,
+      "pixel": false,
+      "previous": "reference",
+      "sites": 3
+    }
+  }
+}

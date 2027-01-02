@@ -43,12 +43,36 @@ stores or final outputs. A successful caller counts only its own direct sites.
 
 ## Current offline run
 
-802 of 1,945 callers (41.23%) and 1,395 of 4,067 direct sites (34.30%)
-passed 205,312 comparisons. All 694 passes from the preceding published
-checkpoint were retained. The 1,143 remaining callers include 478 with
-missing dependencies, 325 incomplete reference runs, 78 without outcome
-variation, 255 without full call coverage and 7 with trace differences.
-The next coverage block remains closed.
+807 of 1,945 callers (41.49%) and 1,403 of 4,067 direct sites (34.50%)
+passed 206,592 comparisons. All 802 previous passes were retained.
+The 1,138 remaining callers include 478 with missing dependencies,
+324 incomplete reference runs, 75 without outcome variation, 254 without
+full call coverage and 7 with trace differences. Block 02 remains closed.
+
+The five additional callers passed at bases 0, 10725813, 11745281 and
+12847177. The [input profiles](../results/block01-survey.json) can be
+replayed after the standard build with the following commands.
+
+~~~sh
+python block_survey.py replay local/disc ZIG_PATH
+python block_pixel_stops.py local/disc
+~~~
+
+The second command groups the first reference failures of the 38
+experimental pixel callers in [this report](../results/pixel-stops.json).
+Nine stopped inside the same boot routine. Seven encountered an invalid
+address at the same REL instruction. Grouping identifies investigation
+targets only. The four completed references still lacked call coverage.
+
+To explore further, run python block_survey.py local/disc ZIG_PATH 3300 GROUP
+once per group (0, 1, pixel). These jobs use separate scratch directories.
+The time limit applies to each job in seconds. Counts depend on CPU speed.
+The first profile with sufficient reference coverage and variation is
+frozen per caller before comparison. Use collect on the original baseline
+before promoting any results. It replaces the survey report. Always rerun
+the full block after updating profiles.
+
+### Previous checkpoint
 
 All 802 also passed at bases 6341177, 2420135, 4000377, 5900039,
 8567012, 1327609, 2397793, 4580489 and 7819329. Including the baseline

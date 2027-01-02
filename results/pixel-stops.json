@@ -1,0 +1,124 @@
+{
+  "groups": [
+    {
+      "callers": [
+        "2516",
+        "2517",
+        "2594",
+        "2799",
+        "2969",
+        "3079",
+        "3192",
+        "3593",
+        "5132"
+      ],
+      "function": "0x1e2cb10",
+      "module": "SCUS_975.58",
+      "reason": "return",
+      "site": "multiple PCs possible"
+    },
+    {
+      "callers": [
+        "2599",
+        "3080",
+        "3206",
+        "4089",
+        "4157",
+        "4158",
+        "5074"
+      ],
+      "function": "0x837b0",
+      "module": "BIN/1001.REL",
+      "reason": "invalid address",
+      "site": "0x837e8"
+    },
+    {
+      "callers": [
+        "2600",
+        "4000",
+        "4508",
+        "5321",
+        "5575"
+      ],
+      "function": "0x65b98",
+      "module": "BIN/1001.REL",
+      "reason": "invalid address",
+      "site": "0x65ba0"
+    },
+    {
+      "callers": [
+        "3282",
+        "3403",
+        "4579",
+        "5574"
+      ],
+      "function": "0x69fa8",
+      "module": "BIN/1001.REL",
+      "reason": "invalid address",
+      "site": "0x69ff0"
+    },
+    {
+      "callers": [
+        "3887",
+        "4326",
+        "4413"
+      ],
+      "function": "0x79620",
+      "module": "BIN/1001.REL",
+      "reason": "invalid address",
+      "site": "0x79668"
+    },
+    {
+      "callers": [
+        "4586",
+        "5268"
+      ],
+      "function": "0xef7f8",
+      "module": "BIN/1001.REL",
+      "reason": "invalid address",
+      "site": "0xef81c"
+    },
+    {
+      "callers": [
+        "2704"
+      ],
+      "function": "0x7ddd0",
+      "module": "BIN/1001.REL",
+      "reason": "invalid address",
+      "site": "0x7e0cc"
+    },
+    {
+      "callers": [
+        "6084"
+      ],
+      "function": "0x7e870",
+      "module": "BIN/1001.REL",
+      "reason": "invalid address",
+      "site": "0x7e890"
+    },
+    {
+      "callers": [
+        "6864"
+      ],
+      "function": "0x796b0",
+      "module": "BIN/1001.REL",
+      "reason": "invalid address",
+      "site": "0x796c4"
+    },
+    {
+      "callers": [
+        "5179"
+      ],
+      "function": "0x90df0",
+      "module": "BIN/213.REL",
+      "reason": "invalid address",
+      "site": "0x90e28"
+    }
+  ],
+  "reference_completed": [
+    "2965",
+    "3509",
+    "5320",
+    "7364"
+  ]
+}
