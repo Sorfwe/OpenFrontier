@@ -6,6 +6,7 @@ from elftools.elf.elffile import ELFFile
 from unicorn import (Uc, UC_ARCH_MIPS, UC_MODE_MIPS64, UC_HOOK_CODE,
                      UC_HOOK_MEM_WRITE, UC_PROT_READ, UC_PROT_WRITE, UC_PROT_EXEC)
 from unicorn.mips_const import (UC_MIPS_REG_A0, UC_MIPS_REG_A1, UC_MIPS_REG_RA,
+                                UC_MIPS_REG_A2, UC_MIPS_REG_A3,
                                 UC_MIPS_REG_V0, UC_MIPS_REG_LO, UC_MIPS_REG_0)
 from hundred import OUT, subjects, render
 
@@ -28,7 +29,7 @@ def machine(body, ee, cpu_model=None):
     vm.mem_map(BASE, 4096, UC_PROT_READ | UC_PROT_EXEC)
     vm.mem_write(BASE, bytes(code))
     vm.mem_map(DONE, 4096, UC_PROT_READ | UC_PROT_EXEC)
-    for addr in (0x1e84000, 0x1f65000, 0x200000, 0x18c000):
+    for addr in (0x1e84000, 0x1f65000, 0x200000, 0x18c000, 0x1f8c000):
         vm.mem_map(addr, 0x2000, UC_PROT_READ | UC_PROT_WRITE)
     writes = []
     hit = []
@@ -47,10 +48,12 @@ def machine(body, ee, cpu_model=None):
                 writes.append((addr, n, val & ((1 << (n*8))-1))))
     context = vm.context_save()
 
-    def run(a, b, initial):
+    def run(a, b, initial, c=0, d=0):
         vm.context_restore(context)
         vm.reg_write(UC_MIPS_REG_A0, a)
         vm.reg_write(UC_MIPS_REG_A1, b)
+        vm.reg_write(UC_MIPS_REG_A2, c)
+        vm.reg_write(UC_MIPS_REG_A3, d)
         vm.reg_write(UC_MIPS_REG_RA, DONE)
         for addr, data in initial:
             vm.mem_write(addr, data)

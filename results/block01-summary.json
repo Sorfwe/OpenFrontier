@@ -1,0 +1,316 @@
+{
+  "breakdown": {
+    "constant": 75,
+    "dependency": 478,
+    "mismatch": 7,
+    "partial": 254,
+    "pass": 807,
+    "reference": 324
+  },
+  "callers": 1945,
+  "dependencies": [
+    {
+      "address": "0x1dfa120",
+      "callers": 45,
+      "examples": [
+        2516,
+        2517,
+        2594
+      ],
+      "module": "SCUS_975.58",
+      "reason": "return",
+      "sole_reported_obstacle": 38,
+      "symbol": "get_psm_from_pixel_mode__Fi"
+    },
+    {
+      "address": "0x5eb88",
+      "callers": 14,
+      "examples": [
+        2288,
+        2616,
+        2814
+      ],
+      "module": "BIN/1001.REL",
+      "reason": "jalr",
+      "sole_reported_obstacle": 11,
+      "symbol": ""
+    },
+    {
+      "address": "0x1e2d308",
+      "callers": 12,
+      "examples": [
+        2306,
+        2544,
+        2757
+      ],
+      "module": "SCUS_975.58",
+      "reason": "jalr",
+      "sole_reported_obstacle": 9,
+      "symbol": "qsort"
+    },
+    {
+      "address": "0x1e2e7f8",
+      "callers": 82,
+      "examples": [
+        2533,
+        2572,
+        2901
+      ],
+      "module": "SCUS_975.58",
+      "reason": "return",
+      "sole_reported_obstacle": 6,
+      "symbol": "vfprintf"
+    },
+    {
+      "address": "0x1e34420",
+      "callers": 47,
+      "examples": [
+        2232,
+        2764,
+        2854
+      ],
+      "module": "SCUS_975.58",
+      "reason": "mfc0",
+      "sole_reported_obstacle": 6,
+      "symbol": "DelayThread"
+    },
+    {
+      "address": "0x938c8",
+      "callers": 8,
+      "examples": [
+        2200,
+        2526,
+        2886
+      ],
+      "module": "BIN/1001.REL",
+      "reason": "jalr",
+      "sole_reported_obstacle": 6,
+      "symbol": ""
+    },
+    {
+      "address": "0x1e33a50",
+      "callers": 6,
+      "examples": [
+        2410,
+        2411,
+        2680
+      ],
+      "module": "SCUS_975.58",
+      "reason": "syscall",
+      "sole_reported_obstacle": 6,
+      "symbol": "Deci2Call"
+    },
+    {
+      "address": "0x291c0",
+      "callers": 5,
+      "examples": [
+        4143,
+        4144,
+        5063
+      ],
+      "module": "BIN/1001.REL",
+      "reason": "jalr",
+      "sole_reported_obstacle": 5,
+      "symbol": ""
+    },
+    {
+      "address": "0x67fb0",
+      "callers": 8,
+      "examples": [
+        2751,
+        3017,
+        3135
+      ],
+      "module": "BIN/205.REL",
+      "reason": "jalr",
+      "sole_reported_obstacle": 4,
+      "symbol": ""
+    },
+    {
+      "address": "0x26520",
+      "callers": 6,
+      "examples": [
+        4428,
+        4516,
+        4592
+      ],
+      "module": "BIN/1004.REL",
+      "reason": "jalr",
+      "sole_reported_obstacle": 4,
+      "symbol": ""
+    },
+    {
+      "address": "0x46ec8",
+      "callers": 5,
+      "examples": [
+        2543,
+        2546,
+        2627
+      ],
+      "module": "BIN/101.REL",
+      "reason": "jalr",
+      "sole_reported_obstacle": 4,
+      "symbol": ""
+    },
+    {
+      "address": "0x27300",
+      "callers": 4,
+      "examples": [
+        2420,
+        3063,
+        4085
+      ],
+      "module": "BIN/1001.REL",
+      "reason": "jalr",
+      "sole_reported_obstacle": 4,
+      "symbol": ""
+    }
+  ],
+  "direct_sites": 4067,
+  "missing_sites": [
+    {
+      "address": "0x80290",
+      "callers": 6,
+      "examples": [
+        4793,
+        4795,
+        5010
+      ],
+      "module": "BIN/1001.REL",
+      "reason": "unvisited site",
+      "sole_reported_obstacle": 4,
+      "symbol": ""
+    },
+    {
+      "address": "0x3dfec",
+      "callers": 3,
+      "examples": [
+        3256,
+        3556,
+        4309
+      ],
+      "module": "BIN/303.REL",
+      "reason": "unvisited site",
+      "sole_reported_obstacle": 3,
+      "symbol": ""
+    },
+    {
+      "address": "0x5f100",
+      "callers": 2,
+      "examples": [
+        2341,
+        2428
+      ],
+      "module": "BIN/1001.REL",
+      "reason": "unvisited site",
+      "sole_reported_obstacle": 2,
+      "symbol": ""
+    },
+    {
+      "address": "0x79760",
+      "callers": 2,
+      "examples": [
+        2824,
+        2913
+      ],
+      "module": "BIN/102.REL",
+      "reason": "unvisited site",
+      "sole_reported_obstacle": 2,
+      "symbol": ""
+    },
+    {
+      "address": "0x4903c",
+      "callers": 2,
+      "examples": [
+        3253,
+        3554
+      ],
+      "module": "BIN/301.REL",
+      "reason": "unvisited site",
+      "sole_reported_obstacle": 2,
+      "symbol": ""
+    },
+    {
+      "address": "0x39ce0",
+      "callers": 1,
+      "examples": [
+        3667
+      ],
+      "module": "BIN/1001.REL",
+      "reason": "unvisited site",
+      "sole_reported_obstacle": 1,
+      "symbol": ""
+    },
+    {
+      "address": "0x36d24",
+      "callers": 1,
+      "examples": [
+        3213
+      ],
+      "module": "BIN/1004.REL",
+      "reason": "unvisited site",
+      "sole_reported_obstacle": 1,
+      "symbol": ""
+    },
+    {
+      "address": "0x17ec6c",
+      "callers": 1,
+      "examples": [
+        3102
+      ],
+      "module": "BIN/101.REL",
+      "reason": "unvisited site",
+      "sole_reported_obstacle": 1,
+      "symbol": ""
+    },
+    {
+      "address": "0x4742c",
+      "callers": 1,
+      "examples": [
+        3237
+      ],
+      "module": "BIN/108.REL",
+      "reason": "unvisited site",
+      "sole_reported_obstacle": 1,
+      "symbol": ""
+    },
+    {
+      "address": "0x45c7c",
+      "callers": 1,
+      "examples": [
+        2929
+      ],
+      "module": "BIN/202.REL",
+      "reason": "unvisited site",
+      "sole_reported_obstacle": 1,
+      "symbol": ""
+    },
+    {
+      "address": "0x48064",
+      "callers": 1,
+      "examples": [
+        2381
+      ],
+      "module": "BIN/203.REL",
+      "reason": "unvisited site",
+      "sole_reported_obstacle": 1,
+      "symbol": ""
+    },
+    {
+      "address": "0x1dfcb00",
+      "callers": 137,
+      "examples": [
+        2658,
+        3066,
+        3100
+      ],
+      "module": "SCUS_975.58",
+      "reason": "unvisited site",
+      "sole_reported_obstacle": 0,
+      "symbol": ""
+    }
+  ],
+  "passed": 807,
+  "pending": 1138,
+  "tested_sites": 1403
+}

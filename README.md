@@ -4,6 +4,12 @@ Independent research into the US PlayStation 2 release of **Jak and Daxter: The 
 
 [Pick a task](TASKS.md) · [How to contribute](CONTRIBUTING.md) · [Agent instructions](AGENTS.md) · [Русская документация](README.ru.md)
 
+## Block 01
+
+The first integration block now covers 807 of 1,945 callers and 1,403 of 4,067 direct call sites under offline differential tests. These counts measure limited behavior checks. They do not establish a playable build or binary equivalence.
+
+[Progress](docs/progress.md) · [Reproduce the checks](docs/links01.md) · [Local PCSX2 workflow](docs/pcsx2.md)
+
 ## What we found
 
 We compared the boot ELF and 53 SNR2 modules against public metadata from [Size Matters](https://github.com/OpenRAC/rac5-sm-decomp) and [Secret Agent Clank](https://github.com/OpenRAC/rac-sac-decomp). **184 distinct fragments** of 32 bytes or more agree with Secret Agent Clank in length and SHA-256 and have additional boundary evidence. They occur in 5,043 placements. Repeated placements do not count as new functions. Relocations and call targets still need checking.

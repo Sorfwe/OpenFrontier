@@ -1,0 +1,4 @@
+-r requirements-stage3.txt
+pefile==2024.8.26
+zstandard==0.25.0
+numpy==2.1.3
